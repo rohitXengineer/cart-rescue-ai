@@ -62,7 +62,7 @@ yarn-error.log*
 *.pkl
 *.pickle
 models/
-data/
+backend/data/
 
 # Frontend build
 frontend/dist/
