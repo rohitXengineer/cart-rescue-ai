@@ -1,5 +1,6 @@
 interface Props {
   open: boolean;
+  error?: string;
   onClose: () => void;
   onSelectScenario: (scenario: string) => void;
   loading: boolean;
@@ -13,7 +14,7 @@ const SCENARIOS = [
   { key: "normal_checkout", icon: "✅", label: "Normal Checkout", desc: "Customer completes purchase normally" },
 ];
 
-export default function ScenarioModal({ open, onClose, onSelectScenario, loading }: Props) {
+export default function ScenarioModal({ open, onClose, onSelectScenario, loading, error }: Props) {
   if (!open) return null;
 
   return (
@@ -30,6 +31,7 @@ export default function ScenarioModal({ open, onClose, onSelectScenario, loading
           </button>
         </div>
 
+        {error && <p role="alert">{error}</p>}
         <div className="scenario-list">
           {SCENARIOS.map((scenario) => (
             <button

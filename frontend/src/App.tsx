@@ -6,7 +6,8 @@ import InterventionPopup from "./components/InterventionPopup";
 import SuccessPage from "./components/SuccessPage";
 import AdminDashboard from "./components/AdminDashboard";
 import SupportModal from "./components/SupportModal";
-import { useEventTracker, type ScoreResult } from "./hooks/useEventTracker";
+import { api, SCENARIO_FEATURES, generateSessionId } from "./api/client";
+import { type ScoreResult } from "./hooks/useEventTracker";
 
 function getInitialTheme(): "light" | "dark" {
   const stored = localStorage.getItem("theme");
@@ -41,7 +42,7 @@ export default function App() {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [supportOpen, setSupportOpen] = useState(false);
 
-  const { evaluateSession, loading } = useEventTracker();
+  const [scoreError,setScoreError] = useState("");
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -73,30 +74,25 @@ export default function App() {
     async (scenarioKey: string) => {
       setScenarioLoading(true);
       try {
-        const overrides: Record<string, Record<string, unknown>> = {
-          payment_failure: { payment_failures: 2, viewed_shipping: true },
-          high_shipping: { viewed_shipping: true },
-          price_shopping: { viewed_shipping: false },
-          idle_customer: { idle_time: 60 },
-          normal_checkout: { viewed_shipping: true },
-        };
-
-        const result = await evaluateSession(overrides[scenarioKey]);
+        setScoreError("");
+        const sample=SCENARIO_FEATURES[scenarioKey];
+        const result=await api.scoreSession({...sample,session_id:generateSessionId()});
+        setCartTotal(sample.cart_value);
         if (result) {
           setAiResult(result);
           setAppState("intervention");
         }
       } catch {
-        setAppState("checkout");
+        setScoreError("Could not score the session. Please retry.");
       } finally {
         setScenarioLoading(false);
       }
     },
-    [evaluateSession],
+    [],
   );
 
-  const handleCloseIntervention = useCallback(() => {
-    setAppState("success");
+  const handleCloseIntervention = useCallback((completed:boolean) => {
+    setAppState(completed ? "success" : "shopping");
     setAiResult(null);
   }, []);
 
@@ -189,13 +185,7 @@ export default function App() {
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-          <button type="button" className="icon-btn" aria-label="Notifications">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-            </svg>
-            <span className="notification-dot" />
-          </button>
+          <button className="toggle-btn" onClick={()=>{setAppView("customer");setAppState("scenario")}}>Try scenario</button>
           <button
             type="button"
             className="icon-btn"
@@ -268,9 +258,10 @@ export default function App() {
 
             <ScenarioModal
               open={appState === "scenario"}
-              onClose={() => setAppState("checkout")}
+              error={scoreError}
+              onClose={() => setAppState("shopping")}
               onSelectScenario={handleSelectScenario}
-              loading={scenarioLoading || loading}
+              loading={scenarioLoading}
             />
 
             {aiResult && appState === "intervention" && (

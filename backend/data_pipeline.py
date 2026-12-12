@@ -42,7 +42,7 @@ class SessionState:
             self.time_on_page += float(event.get("duration", 0.0))
         elif typ == "idle":
             self.idle_time += float(event.get("duration", 0.0))
-        elif typ == "cart_update":
+        elif typ in ("cart_update", "checkout_start"):
             self.cart_value = float(event.get("cart_value", self.cart_value))
         elif typ == "payment_attempt":
             success = event.get("success")

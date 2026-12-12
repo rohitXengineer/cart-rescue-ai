@@ -97,6 +97,9 @@ class SessionOrchestrator:
             else:
                 background.add_task(self._maybe_notify, payload, action, diagnosis, outcome)
 
+        else:
+            self._log_decision(payload, risk_score, "LOW_RISK", action, started, None, confidence_score, features)
+
         decision_latency_ms = (time.perf_counter() - started) * 1000
 
         logger.info(
@@ -258,7 +261,8 @@ class SessionOrchestrator:
         try:
             self._audit.log_session(record)
         except AuditLoggerError as exc:
-            logger.error("Audit log failed for %s: %s", payload.session_id, exc)
+            logger.error("Audit log write failed")
+            raise
 
     @staticmethod
     def _build_session_timeline(

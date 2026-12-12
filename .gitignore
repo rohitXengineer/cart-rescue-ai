@@ -104,3 +104,5 @@ Thumbs.db
 .pytest_cache/
 .coverage
 htmlcov/
+
+frontend/pages-demo/

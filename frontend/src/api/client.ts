@@ -3,8 +3,7 @@
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 
 function headers(): HeadersInit {
-  const apiKey = import.meta.env.VITE_API_KEY;
-  return apiKey ? { "X-API-Key": apiKey, "Content-Type": "application/json" } : { "Content-Type": "application/json" };
+  return {"Content-Type":"application/json"};
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -110,12 +109,12 @@ export const ACTION_LABELS: Record<string, string> = {
 
 export const SCENARIO_FEATURES: Record<string, Omit<ScoreSessionPayload, "session_id">> = {
   payment_failure: {
-    time_on_page: 420,
-    idle_time: 310,
-    payment_failures: 2,
-    cart_value: 2499,
-    viewed_shipping: true,
-    cost_basis: 1500,
+    time_on_page: 400,
+    idle_time: 350,
+    payment_failures: 3,
+    cart_value: 320,
+    viewed_shipping: false,
+    cost_basis: 200,
   },
   high_shipping: {
     time_on_page: 180,

@@ -144,14 +144,14 @@ async def ml_error_handler(_: Request, exc: MLRiskEngineError) -> JSONResponse:
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
-    logger.warning("Request validation failed: %s", exc.errors())
+    logger.warning("Request validation failed")
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content=ErrorResponse(
             detail="Request validation failed.",
             error_code="VALIDATION_ERROR",
         ).model_dump()
-        | {"errors": exc.errors()},
+        | {"errors": [{"loc": e["loc"], "type": e["type"]} for e in exc.errors()]},
     )
 
 
@@ -286,7 +286,7 @@ async def recent_audit_log(limit: int = 20) -> dict:
                 (max(1, min(limit, 100)),),
             ).fetchall()
     except Exception as exc:
-        return JSONResponse(status_code=500, content={"detail": str(exc)})
+        return JSONResponse(status_code=500, content={"detail": "Storage unavailable"})
 
     return {
         "sessions": [
@@ -414,7 +414,7 @@ async def business_insights() -> dict:
     try:
         return audit.get_business_insights()
     except AuditLoggerError as exc:
-        return JSONResponse(status_code=500, content={"detail": str(exc)})
+        return JSONResponse(status_code=500, content={"detail": "Storage unavailable"})
 
 
 # ---------------------------------------------------------------------------
@@ -445,7 +445,7 @@ def _mount_frontend() -> None:
             return JSONResponse(status_code=404, content={"detail": "Not found"})
 
         candidate = settings.frontend_dist / full_path
-        if full_path and candidate.is_file():
+        if full_path and candidate.resolve().is_relative_to(settings.frontend_dist.resolve()) and candidate.is_file():
             return FileResponse(candidate)
 
         index = settings.frontend_dist / "index.html"

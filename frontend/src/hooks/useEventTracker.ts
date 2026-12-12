@@ -63,9 +63,11 @@ export function useEventTracker(): UseEventTrackerResult {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const startTime = Date.now();
+    let startTime = Date.now();
     const interval = setInterval(async () => {
-      const elapsed = Date.now() - startTime;
+      const now = Date.now();
+      const elapsed = now - startTime;
+      startTime = now;
       await sendEvent({ type: "page_view", duration: elapsed / 1000 });
     }, 5000);
     return () => clearInterval(interval);

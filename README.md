@@ -30,7 +30,7 @@ flowchart LR
     Audit --> Dashboard[Analytics and holdout comparison]
 ~~~
 
-Only sessions over the risk threshold enter the rescue audit. Event aggregation is in memory. Run one API process for the demo. Use distinct session IDs. Replaying a score preserves recorded conversion and margin. One persistent notification reservation per session prevents competing workers from starting duplicate delivery jobs. Provider retries use the existing retry policy. A crash after reservation can lose delivery, and ambiguous provider timeouts can still duplicate a message. A durable outbox and provider idempotency keys would be needed for stronger guarantees.
+The audit includes low-risk checkouts so subsequent conversions have a matching session. Event aggregation is in memory. Run one API process for the demo. Use distinct session IDs. Replaying a score preserves recorded conversion and margin. One persistent notification reservation per session prevents competing workers from starting duplicate delivery jobs. Provider retries use the existing retry policy. A crash after reservation can lose delivery, and ambiguous provider timeouts can still duplicate a message. A durable outbox and provider idempotency keys would be needed for stronger guarantees.
 
 ## Storage
 
@@ -71,3 +71,13 @@ Run python -m scripts.load_demo against a disposable local server to reproduce t
 ## Operating limits
 
 Keep the demo on localhost with fictitious data. Do not put private keys in Vite variables. Email and SMS require affirmative consent. Provider credentials are optional. Before public deployment, add authenticated access to merchant data, isolate tenants, review logging and retention, and verify opt-outs. Holdout assignment comes from the caller. Use stable randomized assignment and adequate sample sizes before interpreting the two-sided conversion test.
+
+## Private deployment
+
+Use the Render blueprint with a dedicated PostgreSQL URL and TLS. It sets CART_PRIVATE=1 and generates an API_KEY. Use operator as the browser username and the generated key as password over HTTPS. The service rejects missing or short keys in private mode. Do not put this key in a browser bundle. This is a single-operator evaluation app with simulated checkout. It does not capture payments. Only expose it to trusted users. Configure provider credentials only after reviewing delivery and consent requirements.
+
+## Browser deployment
+
+[Open the browser lab](https://rohitxengineer.github.io/cart-rescue-ai/). The dashboard uses up to 100 scores in this tab. The public version runs the bundled XGBoost trees and isotonic calibration locally, then applies illustrative intervention rules. Payments, delivery, and margin recovery are simulated. Use the private API to evaluate the full decision pipeline.
+
+Build with npm --prefix frontend run build -- --base /cart-rescue-ai/ then python browser/build.py and python -m browser.check. Publish frontend/dist only after the comparison succeeds.

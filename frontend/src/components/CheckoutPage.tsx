@@ -20,9 +20,9 @@ interface Props {
 type PaymentMethod = "upi" | "card" | "cod";
 
 export default function CheckoutPage({ items, total, onBack, onOrderComplete }: Props) {
-  const [name, setName] = useState("");
-  const [address, setAddress] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState("Sample Shopper");
+  const [address, setAddress] = useState("Demo Street, Sample City");
+  const [phone, setPhone] = useState("0000000000");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("upi");
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,13 +36,7 @@ export default function CheckoutPage({ items, total, onBack, onOrderComplete }: 
     try {
       await sendEvent({ type: "checkout_start", cart_value: total });
 
-      const paymentFailed = Math.random() < 0.4;
-      if (paymentFailed && paymentMethod === "upi") {
-        await sendEvent({ type: "payment_attempt", success: false });
-        await sendEvent({ type: "payment_attempt", success: false });
-      }
-
-      const result = await evaluateSession();
+      const result = await evaluateSession({cost_basis:0});
       if (result) {
         await sendEvent({ type: "checkout_complete", cart_value: total });
         onOrderComplete(result);
@@ -68,11 +62,11 @@ export default function CheckoutPage({ items, total, onBack, onOrderComplete }: 
       <div className="checkout-layout">
         <form onSubmit={handleSubmit} className="checkout-form">
           <section className="form-section">
-            <h3>Delivery Details</h3>
+            <h3>Sample checkout · no real payment</h3>
             <div className="form-group">
               <label htmlFor="name">Full Name</label>
               <input
-                id="name"
+                id="name" readOnly
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -83,7 +77,7 @@ export default function CheckoutPage({ items, total, onBack, onOrderComplete }: 
             <div className="form-group">
               <label htmlFor="address">Address</label>
               <textarea
-                id="address"
+                id="address" readOnly
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="123 Main St, City, State - 560001"
@@ -94,7 +88,7 @@ export default function CheckoutPage({ items, total, onBack, onOrderComplete }: 
             <div className="form-group">
               <label htmlFor="phone">Phone Number</label>
               <input
-                id="phone"
+                id="phone" readOnly
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}

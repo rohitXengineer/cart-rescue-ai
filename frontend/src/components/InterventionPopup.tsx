@@ -4,7 +4,7 @@ import type { ScoreSessionResult } from "../api/client";
 
 interface Props {
   result: ScoreSessionResult;
-  onClose: () => void;
+  onClose: (completed: boolean) => void;
   onAction: (action: string) => void;
   onConversionRecorded: () => void;
 }
@@ -27,11 +27,13 @@ export default function InterventionPopup({ result, onClose, onAction, onConvers
       await api.recordConversion({
         session_id: result.session_id,
         converted: true,
-        margin_impact: 2499 * 0.1,
+        margin_impact: 0,
       });
       onConversionRecorded();
     } catch {
-      // ignore
+      setStep("intervention");
+      window.alert("Could not record the conversion. Retry before continuing.");
+      return;
     }
 
     setStep("success");
@@ -40,7 +42,7 @@ export default function InterventionPopup({ result, onClose, onAction, onConvers
   const handleClose = () => {
     setStep("intervention");
     setProcessingAction(null);
-    onClose();
+    onClose(step === "success");
   };
 
   return (
@@ -149,8 +151,8 @@ export default function InterventionPopup({ result, onClose, onAction, onConvers
                 </>
               )}
               {!result.diagnosis && (
-                <button type="button" className="popup-btn primary" onClick={handleClose}>
-                  Continue Shopping
+                <button type="button" className="popup-btn primary" onClick={() => handleIntervention("CONTINUE_CHECKOUT")}>
+                  Complete sample checkout
                 </button>
               )}
             </div>
@@ -172,18 +174,8 @@ export default function InterventionPopup({ result, onClose, onAction, onConvers
         {step === "success" && (
           <div className="popup-success">
             <div className="popup-success-icon">✓</div>
-            <h3 className="popup-title">Payment Successful!</h3>
-            <p className="popup-message">Thank you for your purchase. Your order has been confirmed.</p>
-            <div className="popup-success-details">
-              <div className="popup-success-row">
-                <span>Order Total</span>
-                <span>₹2,499</span>
-              </div>
-              <div className="popup-success-row">
-                <span>AI Intervention</span>
-                <span className="success-badge">Revenue Saved</span>
-              </div>
-            </div>
+            <h3 className="popup-title">Sample checkout completed</h3>
+            <p className="popup-message">Conversion recorded. No payment was taken.</p>
             <button type="button" className="popup-btn primary" onClick={handleClose} style={{ marginTop: "1.25rem" }}>
               Continue Shopping
             </button>
