@@ -1,0 +1,21 @@
+services:
+  api:
+    environment:
+      CART_DATABASE_URL: postgresql://cart:localdemo@db/cart
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: localdemo
+      POSTGRES_USER: cart
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cart"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+volumes:
+  pgdata:

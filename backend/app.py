@@ -9,6 +9,9 @@ Run locally::
 from __future__ import annotations
 
 import logging
+import json
+import time
+from fastapi import BackgroundTasks
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator
@@ -79,6 +82,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_middleware(APIKeyMiddleware)
+
+
+@app.middleware("http")
+async def measure_request(request: Request, call_next):
+    start = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        logger.info(json.dumps({
+            "event": "http_request",
+            "route": getattr(request.scope.get("route"), "path", "unknown"),
+            "status": status,
+            "duration_ms": round((time.perf_counter() - start) * 1000, 2),
+        }))
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +184,8 @@ async def health_check() -> dict[str, str]:
     tags=["rescue"],
     summary="Score a checkout session and trigger rescue if high-risk",
 )
-async def score_session(
+def score_session(
+    background: BackgroundTasks,
     payload: ClickstreamPayload,
     orchestrator: OrchestratorDep,
 ) -> ScoreSessionResponse:
@@ -175,13 +196,13 @@ async def score_session(
     the multi-agent decision engine runs, the outcome is audit-logged, and
     notifications are dispatched when contact details and action type warrant it.
     """
-    return orchestrator.score_session(payload)
+    return orchestrator.score_session(payload, background)
 
 
 # --- v1 aliases for backwards/externally-specified API surface
 @app.post("/api/v1/score-session", response_model=ScoreSessionResponse, tags=["rescue"])  # pragma: no cover
-async def score_session_v1(payload: ClickstreamPayload, orchestrator: OrchestratorDep) -> ScoreSessionResponse:
-    return orchestrator.score_session(payload)
+def score_session_v1(background: BackgroundTasks, payload: ClickstreamPayload, orchestrator: OrchestratorDep) -> ScoreSessionResponse:
+    return orchestrator.score_session(payload, background)
 
 
 @app.post(
@@ -262,7 +283,7 @@ async def recent_audit_log(limit: int = 20) -> dict:
                 ORDER BY timestamp DESC
                 LIMIT ?
                 """,
-                (min(limit, 100),),
+                (max(1, min(limit, 100)),),
             ).fetchall()
     except Exception as exc:
         return JSONResponse(status_code=500, content={"detail": str(exc)})
@@ -336,7 +357,8 @@ async def ingest_event(payload: EventPayload) -> dict:
     tags=["rescue"],
     summary="Evaluate a stored session and return risk, diagnosis and action",
 )
-async def evaluate_session(
+def evaluate_session(
+    background: BackgroundTasks,
     payload: EvaluateSessionPayload, orchestrator: OrchestratorDep
 ) -> ScoreSessionResponse:
     """Use stored session features (or return 404) to run the normal scoring pipeline.
@@ -363,7 +385,7 @@ async def evaluate_session(
         phone=payload.phone,
     )
 
-    return orchestrator.score_session(click)
+    return orchestrator.score_session(click, background)
 
 
 @app.get(

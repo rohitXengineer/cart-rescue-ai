@@ -2,9 +2,7 @@ services:
   api:
     build: .
     ports:
-      - "8000:8000"
-    env_file:
-      - .env
+      - "127.0.0.1:8000:8000"
     environment:
       SERVE_FRONTEND: "true"
       AUDIT_DB_PATH: /data/cart_rescue_audit.db

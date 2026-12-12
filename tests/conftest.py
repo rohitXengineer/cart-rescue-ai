@@ -10,7 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 # Ensure tests use isolated DB and no API key
-os.environ.setdefault("API_KEY", "")
+os.environ.pop("CART_DATABASE_URL", None)
+os.environ["API_KEY"] = ""
 os.environ.setdefault("AUDIT_DB_PATH", "")
 
 

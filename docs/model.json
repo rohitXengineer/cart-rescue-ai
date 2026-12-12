@@ -1,0 +1,15 @@
+{
+  "dataset": "synthetic",
+  "seed": 2026,
+  "samples": 500,
+  "python": "3.13.14",
+  "platform": "Windows",
+  "xgboost": "3.4.0",
+  "roc_auc": 0.6925051428155322,
+  "brier": 0.22264574690626432,
+  "warm_prediction_ms": {
+    "p50": 4.0136,
+    "p95": 6.6862949999999985,
+    "p99": 8.679269999999999
+  }
+}

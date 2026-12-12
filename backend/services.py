@@ -58,7 +58,7 @@ class SessionOrchestrator:
         self._audit = audit
         self._risk_threshold = risk_threshold
 
-    def score_session(self, payload: ClickstreamPayload) -> ScoreSessionResponse:
+    def score_session(self, payload: ClickstreamPayload, background=None) -> ScoreSessionResponse:
         """Score a session and optionally trigger the rescue pipeline."""
         started = time.perf_counter()
 
@@ -92,7 +92,10 @@ class SessionOrchestrator:
             diagnosis = outcome.diagnosis.value
             action = self._resolve_action(outcome, payload.is_holdout_control)
             self._log_decision(payload, risk_score, diagnosis, action, started, outcome, confidence_score, features)
-            self._maybe_notify(payload, action, diagnosis, outcome)
+            if background is None:
+                self._maybe_notify(payload, action, diagnosis, outcome)
+            else:
+                background.add_task(self._maybe_notify, payload, action, diagnosis, outcome)
 
         decision_latency_ms = (time.perf_counter() - started) * 1000
 
@@ -245,6 +248,11 @@ class SessionOrchestrator:
             cart_value=payload.cart_value,
             confidence_score=confidence_score,
             top_features=outcome.top_features if outcome else {},
+            self_check_passed=outcome.self_check_passed if outcome else True,
+            channel_used=outcome.channel_used if outcome and not payload.is_holdout_control else "none",
+            incremental_margin=outcome.incremental_margin_impact if outcome and not payload.is_holdout_control else 0,
+            discount_cost=outcome.expected_discount_cost if outcome and not payload.is_holdout_control else 0,
+            recovery_value=outcome.expected_recovery_value if outcome and not payload.is_holdout_control else 0,
             session_timeline=timeline,
         )
         try:
@@ -299,25 +307,22 @@ class SessionOrchestrator:
         channel = outcome.channel_used if outcome else "in_app"
         message = self._build_notification_message(action, diagnosis, payload.cart_value)
 
-        if channel == "email" and payload.email:
-            subject = "Complete your cart — we've got something for you"
-            result = self._notifications.send_email(payload.email, subject, message)
-            if not result.success:
-                logger.warning("Email notification failed for %s: %s", payload.session_id, result.error)
+        if channel == "email" and payload.email and payload.consent_email:
+            send = self._notifications.send_email
+            args = (payload.email, "Complete your cart", message)
+        elif channel == "sms" and payload.phone and payload.consent_sms and not payload.dnd_status:
+            send = self._notifications.send_sms
+            args = (payload.phone, message)
+        elif channel == "whatsapp" and payload.phone and payload.consent_whatsapp and not payload.dnd_status:
+            send = self._notifications.send_whatsapp
+            args = (payload.phone, message)
+        else:
+            return
 
-        elif channel == "sms" and payload.phone and not getattr(payload, "dnd_status", False):
-            result = self._notifications.send_sms(payload.phone, message)
-            if not result.success:
-                logger.warning("SMS notification failed for %s: %s", payload.session_id, result.error)
-
-        elif channel == "whatsapp" and payload.phone and getattr(payload, "consent_whatsapp", False):
-            result = self._notifications.send_whatsapp(payload.phone, message)
-            if not result.success:
-                logger.warning(
-                    "WhatsApp notification failed for %s: %s", payload.session_id, result.error
-                )
-
-        logger.info("Notification sent via %s for session %s", channel, payload.session_id)
+        if not self._audit.claim_notification(payload.session_id, channel):
+            return
+        result = send(*args)
+        logger.info("Notification channel=%s success=%s", channel, result.success)
 
     @staticmethod
     def _build_notification_message(action: str, diagnosis: str, cart_value: float) -> str:

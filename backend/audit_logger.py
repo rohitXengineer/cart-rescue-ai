@@ -1,5 +1,5 @@
 """
-SQLite-backed audit trail for Cart Rescue AI decisions.
+SQLite or PostgreSQL audit trail for Cart Rescue AI decisions.
 
 Records every rescue decision, supports conversion updates, and exposes
 aggregate metrics for dashboard and holdout analysis.
@@ -10,6 +10,11 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+import math
+import os
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from backend import postgres
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -161,6 +166,7 @@ class AuditLogger:
     """
 
     def __init__(self, db_path: Path | str | None = None) -> None:
+        self._url = os.getenv("CART_DATABASE_URL")
         self._db_path = (
             Path(db_path)
             if db_path is not None
@@ -175,6 +181,14 @@ class AuditLogger:
     # ------------------------------------------------------------------
     # Write paths
     # ------------------------------------------------------------------
+
+    def claim_notification(self, session_id: str, channel: str) -> bool:
+        """Reserve one attempt per session, including across worker processes."""
+        with self._connection() as conn:
+            return conn.execute(
+                "INSERT INTO notification_claims VALUES (?, ?) ON CONFLICT DO NOTHING",
+                (session_id, channel),
+            ).rowcount == 1
 
     def log_session(self, record: SessionAuditRecord) -> None:
         """
@@ -199,8 +213,6 @@ class AuditLogger:
                 diagnosis           = excluded.diagnosis,
                 selected_action     = excluded.selected_action,
                 is_holdout_control  = excluded.is_holdout_control,
-                converted           = excluded.converted,
-                margin_impact       = excluded.margin_impact,
                 decision_latency_ms = excluded.decision_latency_ms,
                 cart_value          = excluded.cart_value,
                 self_check_passed   = excluded.self_check_passed,
@@ -438,7 +450,7 @@ class AuditLogger:
             return 1.0
 
         z = (p1 - p2) / se
-        return 2 * (1 - abs(z) / (abs(z) + 1e-9))
+        return math.erfc(abs(z) / math.sqrt(2))
 
     def get_analytics(self) -> AnalyticsSummary:
         """Return dashboard analytics for the FastAPI ``/api/analytics`` endpoint."""
@@ -675,9 +687,15 @@ class AuditLogger:
 
     def _initialize_database(self) -> None:
         try:
+            if self._url:
+                from backend import postgres
+                with self._connection() as conn:
+                    postgres.migrate(conn)
+                return
             self._db_path.parent.mkdir(parents=True, exist_ok=True)
             with self._connection() as conn:
                 conn.executescript(_SCHEMA_SQL)
+                conn.execute("CREATE TABLE IF NOT EXISTS notification_claims (session_id TEXT PRIMARY KEY, channel TEXT NOT NULL);")
                 self._migrate_schema(conn)
             logger.debug("Audit database ready at %s", self._db_path)
         except sqlite3.Error as exc:
@@ -707,8 +725,16 @@ class AuditLogger:
                 conn.execute(sql)
 
     @contextmanager
-    def _connection(self) -> Generator[sqlite3.Connection, None, None]:
-        conn = sqlite3.connect(str(self._db_path))
+    def _connection(self) -> Generator[sqlite3.Connection | postgres.AuditConnection, None, None]:
+        if self._url:
+            from backend import postgres
+            try:
+                with postgres.connect(self._url) as conn:
+                    yield conn
+            except postgres.psycopg.Error as exc:
+                raise AuditLoggerError("PostgreSQL audit operation failed") from exc
+            return
+        conn = sqlite3.connect(str(self._db_path), timeout=10)
         conn.row_factory = sqlite3.Row
         try:
             yield conn
